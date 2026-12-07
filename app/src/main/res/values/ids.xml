@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="main_activity" type="id" />
+    <item name="global_limit_banner" type="id" />
+    <item name="no_results_text" type="id" />
+    <item name="songs_list" type="id" />
+</resources>

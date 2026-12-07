@@ -10,33 +10,37 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.text.method.LinkMovementMethod
 import android.util.Rational
+import android.view.View
 import android.view.WindowManager
-import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.preference.PreferenceManager
 import com.ctrlvnt.rytm.R
 import com.ctrlvnt.rytm.data.database.LocalDataBase
+import com.ctrlvnt.rytm.ui.components.TermsAndPrivacyDialog
 import com.ctrlvnt.rytm.ui.fragment.HomeActivity
 import com.ctrlvnt.rytm.ui.fragment.Settings
 import com.ctrlvnt.rytm.ui.fragment.YouTubePlayerSupport
 import com.ctrlvnt.rytm.ui.services.GithubUpdateChecker
+import com.ctrlvnt.rytm.ui.theme.RYTMTheme
+import com.ctrlvnt.rytm.ui.theme.RedPrimary
 import com.ctrlvnt.rytm.utils.extractYoutubeId
-import com.google.android.material.bottomnavigation.BottomNavigationView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.Locale
-
 
 class MainActivity : AppCompatActivity() {
 
@@ -45,7 +49,8 @@ class MainActivity : AppCompatActivity() {
             private set
     }
 
-    lateinit var bottomNav: BottomNavigationView
+    private var isNavBarVisibleState by mutableStateOf(true)
+    private var selectedTabState by mutableStateOf(0)
 
     @RequiresApi(Build.VERSION_CODES.P)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,48 +59,8 @@ class MainActivity : AppCompatActivity() {
 
         // TRUE if is for GitHub
         val isGitHubRelease = false
-
         if (isGitHubRelease) {
             GithubUpdateChecker.check(this)
-        }
-
-        bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)!!
-
-        ViewCompat.setOnApplyWindowInsetsListener(bottomNav) { view, windowInsets ->
-            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars())
-
-            val density = view.resources.displayMetrics.density
-            val baseHeightPx = (80 * density).toInt()
-
-            val layoutParams = view.layoutParams
-            layoutParams.height = baseHeightPx + insets.bottom
-            view.layoutParams = layoutParams
-
-            view.setPadding(0, 0, 0, insets.bottom)
-
-            windowInsets
-        }
-
-        bottomNav.setOnItemSelectedListener {
-            when (it.itemId) {
-                R.id.home -> {
-                    supportFragmentManager.beginTransaction()
-                        .replace(R.id.main_activity, HomeActivity())
-                        .commitNow()
-                    true
-                }
-
-                R.id.settings -> {
-                    supportFragmentManager.beginTransaction()
-                        .replace(R.id.main_activity, Settings())
-                        .commitNow()
-                    true
-                }
-
-                else -> {
-                    false
-                }
-            }
         }
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
@@ -115,7 +80,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         val sharedPrefs = getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-
         window.decorView.setBackgroundColor(resources.getColor(R.color.background))
 
         conditionandprivacyaccept(sharedPrefs)
@@ -123,6 +87,53 @@ class MainActivity : AppCompatActivity() {
 
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         database = LocalDataBase.getDatabase(this)
+
+        val composeBottomNav = findViewById<ComposeView>(R.id.compose_bottom_nav)
+        composeBottomNav.setContent {
+            RYTMTheme {
+                var showTermsDialog by remember { mutableStateOf(!sharedPrefs.getBoolean("terms_accepted", false)) }
+
+                if (showTermsDialog) {
+                    TermsAndPrivacyDialog(
+                        onAccept = {
+                            sharedPrefs.edit { putBoolean("terms_accepted", true) }
+                            showTermsDialog = false
+                        }
+                    )
+                }
+
+                if (isNavBarVisibleState) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        NavigationBarItem(
+                            selected = selectedTabState == 0,
+                            onClick = {
+                                selectedTabState = 0
+                                supportFragmentManager.beginTransaction()
+                                    .replace(R.id.main_activity, HomeActivity())
+                                    .commitNow()
+                            },
+                            icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
+                            label = { Text("Home") },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = RedPrimary)
+                        )
+                        NavigationBarItem(
+                            selected = selectedTabState == 1,
+                            onClick = {
+                                selectedTabState = 1
+                                supportFragmentManager.beginTransaction()
+                                    .replace(R.id.main_activity, Settings())
+                                    .commitNow()
+                            },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
+                            label = { Text("Settings") },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = RedPrimary)
+                        )
+                    }
+                }
+            }
+        }
 
         if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
@@ -133,7 +144,7 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
             }
-        } else if (intent?.action == Intent.ACTION_VIEW) { // here if app opened when you click directly the link
+        } else if (intent?.action == Intent.ACTION_VIEW) {
             val sharedText = intent.dataString
             if (sharedText != null) {
                 val urlRegex = "(https?://[\\s\\S]*)".toRegex()
@@ -145,7 +156,6 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
             }
-
         }
 
         val uri = intent?.data
@@ -182,37 +192,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun setBottomNavVisibility(isVisible: Boolean) {
-        if (isVisible) {
-            bottomNav.visibility = android.view.View.VISIBLE
-        } else {
-            bottomNav.visibility = android.view.View.GONE
-        }
+        isNavBarVisibleState = isVisible
+        val composeBottomNav = findViewById<ComposeView>(R.id.compose_bottom_nav)
+        composeBottomNav?.visibility = if (isVisible) View.VISIBLE else View.GONE
     }
 
     private fun conditionandprivacyaccept(sharedPrefs: SharedPreferences) {
-        if (!sharedPrefs.getBoolean("terms_accepted", false)) {
-
-            val intent = Intent(this, TutorialActivity::class.java)
-            startActivity(intent)
-
-            val dialogView = layoutInflater.inflate(R.layout.dialog_terms_and_privacy, null)
-            val alertDialogBuilder = MaterialAlertDialogBuilder(this, R.style.RoundedAlertDialog)
-            alertDialogBuilder.setView(dialogView)
-
-            val mTextView: TextView = dialogView.findViewById(R.id.terms_condition)
-            mTextView.movementMethod = LinkMovementMethod.getInstance()
-
-            alertDialogBuilder.setTitle(getString(R.string.terms_title))
-            alertDialogBuilder.setPositiveButton(getString(R.string.accept)) { dialog, _ ->
-                sharedPrefs.edit {
-                    putBoolean("terms_accepted", true)
-                }
-                dialog.dismiss()
-            }
-            alertDialogBuilder.setCancelable(false)
-            val alertDialog = alertDialogBuilder.create()
-            alertDialog.show()
-        }
+        // Handled in Compose dialog
     }
 
     private fun request_notification_api13_permission() {
@@ -229,6 +215,7 @@ class MainActivity : AppCompatActivity() {
 
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         val pipMode = prefs.getBoolean("activate_pip_mode", true)
         val currentFragment = supportFragmentManager.findFragmentById(R.id.main_activity)
@@ -246,6 +233,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
     }
+
     override fun attachBaseContext(newBase: Context) {
         val prefs = newBase.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         val lang = prefs.getString("app_lang", "en") ?: "en"

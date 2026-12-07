@@ -7,158 +7,88 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageButton
-import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.Fragment
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import com.ctrlvnt.rytm.R
+import com.ctrlvnt.rytm.ui.components.ReportedIssueItem
 import com.ctrlvnt.rytm.ui.services.GithubIssueReporter
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.textfield.TextInputEditText
+import com.ctrlvnt.rytm.ui.theme.RYTMTheme
+import com.ctrlvnt.rytm.ui.theme.RedPrimary
 import org.json.JSONArray
 import org.json.JSONObject
 
 data class ReportedIssue(val title: String, val url: String)
 
-class ReportedIssuesAdapter(
-    private val issues: MutableList<ReportedIssue>,
-    private val onIssueClicked: (ReportedIssue) -> Unit,
-    private val onDeleteClicked: (ReportedIssue, Int) -> Unit
-) : RecyclerView.Adapter<ReportedIssuesAdapter.IssueViewHolder>() {
-
-    class IssueViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val titleText: TextView = view.findViewById(R.id.issue_title_text)
-        val urlText: TextView = view.findViewById(R.id.issue_url_text)
-        val deleteBtn: ImageButton = view.findViewById(R.id.delete_issue_button)
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): IssueViewHolder {
-        val view =
-            LayoutInflater.from(parent.context).inflate(R.layout.item_reported_issue, parent, false)
-        return IssueViewHolder(view)
-    }
-
-    override fun onBindViewHolder(holder: IssueViewHolder, position: Int) {
-        val issue = issues[position]
-        holder.titleText.text = issue.title
-        holder.urlText.text = issue.url
-
-        holder.itemView.setOnClickListener {
-            val currentPosition = holder.bindingAdapterPosition
-            if (currentPosition != RecyclerView.NO_POSITION) {
-                onIssueClicked(issues[currentPosition])
-            }
-        }
-
-        holder.deleteBtn.setOnClickListener {
-            val currentPosition = holder.bindingAdapterPosition
-            if (currentPosition != RecyclerView.NO_POSITION) {
-                onDeleteClicked(issues[currentPosition], currentPosition)
-            }
-        }
-    }
-
-    override fun getItemCount(): Int = issues.size
-}
-
 class BugReportFragment : Fragment() {
-
-    private lateinit var titleInput: TextInputEditText
-    private lateinit var descInput: TextInputEditText
-    private lateinit var submitButton: MaterialButton
-    private lateinit var recyclerView: RecyclerView
-    private lateinit var adapter: ReportedIssuesAdapter
-    private val reportedIssues = mutableListOf<ReportedIssue>()
-
-    private val PREFS_NAME = "bug_report_prefs"
-    private val ISSUES_KEY = "saved_issues"
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
-        val view = inflater.inflate(R.layout.fragment_bug_report, container, false)
-
-        titleInput = view.findViewById(R.id.bug_title_input)
-        descInput = view.findViewById(R.id.bug_desc_input)
-        submitButton = view.findViewById(R.id.submit_bug_button)
-        recyclerView = view.findViewById(R.id.issues_recycler_view)
-
-        setupRecyclerView()
-        loadIssues()
-
-        submitButton.setOnClickListener { submitBug() }
-
-        return view
-    }
-
-    private fun setupRecyclerView() {
-        recyclerView.layoutManager = LinearLayoutManager(requireContext())
-        adapter = ReportedIssuesAdapter(
-            issues = reportedIssues,
-            onIssueClicked = { issue ->
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(issue.url))
-                startActivity(intent)
-            },
-            onDeleteClicked = { issue, position ->
-                reportedIssues.removeAt(position)
-                adapter.notifyItemRemoved(position)
-                saveIssues()
-                Toast.makeText(requireContext(), "Issue rimosso dalla lista", Toast.LENGTH_SHORT)
-                    .show()
+    ): View {
+        return ComposeView(requireContext()).apply {
+            setContent {
+                RYTMTheme {
+                    BugReportScreen(
+                        onBack = { parentFragmentManager.popBackStack() }
+                    )
+                }
             }
-        )
-        recyclerView.adapter = adapter
-    }
-
-    private fun submitBug() {
-        val title = titleInput.text.toString().trim()
-        val desc = descInput.text.toString().trim()
-
-        if (title.isEmpty()) {
-            titleInput.error = "Title is required"
-            return
         }
+    }
+}
 
-        submitButton.isEnabled = false
-        Toast.makeText(requireContext(), "Sending report...", Toast.LENGTH_SHORT).show()
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BugReportScreen(
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val PREFS_NAME = "bug_report_prefs"
+    val ISSUES_KEY = "saved_issues"
 
-        GithubIssueReporter.reportBug(
-            context = requireContext(),
-            title = title,
-            description = desc.ifEmpty { null },
-            onSuccess = { issueUrl ->
-                requireActivity().runOnUiThread {
-                    submitButton.isEnabled = true
-                    titleInput.text?.clear()
-                    descInput.text?.clear()
+    var titleText by remember { mutableStateOf("") }
+    var descText by remember { mutableStateOf("") }
+    var titleError by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
 
-                    val newIssue = ReportedIssue(title, issueUrl)
-                    reportedIssues.add(0, newIssue)
-                    adapter.notifyItemInserted(0)
-                    recyclerView.scrollToPosition(0)
-                    saveIssues()
+    var reportedIssues by remember { mutableStateOf(emptyList<ReportedIssue>()) }
 
-                    Toast.makeText(requireContext(), "Report sent successfully!", Toast.LENGTH_LONG)
-                        .show()
+    fun loadIssues() {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val jsonString = prefs.getString(ISSUES_KEY, null)
+        val list = mutableListOf<ReportedIssue>()
+        if (!jsonString.isNullOrEmpty()) {
+            try {
+                val jsonArray = JSONArray(jsonString)
+                for (i in 0 until jsonArray.length()) {
+                    val jsonObj = jsonArray.getJSONObject(i)
+                    list.add(ReportedIssue(jsonObj.getString("title"), jsonObj.getString("url")))
                 }
-            },
-            onError = {
-                requireActivity().runOnUiThread {
-                    submitButton.isEnabled = true
-                    Toast.makeText(requireContext(), "Failed to send report", Toast.LENGTH_LONG)
-                        .show()
-                }
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
-        )
+        }
+        reportedIssues = list
     }
 
-    private fun saveIssues() {
-        val prefs = requireContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    fun saveIssues(newList: List<ReportedIssue>) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val jsonArray = JSONArray()
-        for (issue in reportedIssues) {
+        for (issue in newList) {
             val jsonObject = JSONObject().apply {
                 put("title", issue.title)
                 put("url", issue.url)
@@ -166,26 +96,135 @@ class BugReportFragment : Fragment() {
             jsonArray.put(jsonObject)
         }
         prefs.edit().putString(ISSUES_KEY, jsonArray.toString()).apply()
+        reportedIssues = newList
     }
 
-    private fun loadIssues() {
-        val prefs = requireContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val jsonString = prefs.getString(ISSUES_KEY, null)
-        reportedIssues.clear()
+    LaunchedEffect(Unit) {
+        loadIssues()
+    }
 
-        if (!jsonString.isNullOrEmpty()) {
-            try {
-                val jsonArray = JSONArray(jsonString)
-                for (i in 0 until jsonArray.length()) {
-                    val jsonObj = jsonArray.getJSONObject(i)
-                    val title = jsonObj.getString("title")
-                    val url = jsonObj.getString("url")
-                    reportedIssues.add(ReportedIssue(title, url))
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Report a Bug") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                )
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .background(MaterialTheme.colorScheme.background)
+                .padding(16.dp)
+        ) {
+            OutlinedTextField(
+                value = titleText,
+                onValueChange = {
+                    titleText = it
+                    if (it.isNotBlank()) titleError = false
+                },
+                label = { Text("Issue Title (Required)") },
+                isError = titleError,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (titleError) {
+                Text(
+                    text = "Title is required",
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = descText,
+                onValueChange = { descText = it },
+                label = { Text("Description") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = {
+                    val title = titleText.trim()
+                    if (title.isEmpty()) {
+                        titleError = true
+                        return@Button
+                    }
+
+                    isSubmitting = true
+                    Toast.makeText(context, "Sending report...", Toast.LENGTH_SHORT).show()
+
+                    GithubIssueReporter.reportBug(
+                        context = context,
+                        title = title,
+                        description = descText.trim().ifEmpty { null },
+                        onSuccess = { issueUrl ->
+                            isSubmitting = false
+                            val updated = listOf(ReportedIssue(title, issueUrl)) + reportedIssues
+                            saveIssues(updated)
+                            titleText = ""
+                            descText = ""
+                            Toast.makeText(context, "Report sent successfully!", Toast.LENGTH_LONG).show()
+                        },
+                        onError = {
+                            isSubmitting = false
+                            Toast.makeText(context, "Failed to send report", Toast.LENGTH_LONG).show()
+                        }
+                    )
+                },
+                enabled = !isSubmitting,
+                colors = ButtonDefaults.buttonColors(containerColor = RedPrimary),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Send Report", fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                text = "My Reported Issues",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(reportedIssues) { issue ->
+                    ReportedIssueItem(
+                        issue = issue,
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(issue.url))
+                            context.startActivity(intent)
+                        },
+                        onDelete = {
+                            val updated = reportedIssues.toMutableList().apply { remove(issue) }
+                            saveIssues(updated)
+                            Toast.makeText(context, "Issue removed", Toast.LENGTH_SHORT).show()
+                        }
+                    )
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
             }
         }
-        adapter.notifyDataSetChanged()
     }
 }

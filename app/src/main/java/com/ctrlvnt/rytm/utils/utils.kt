@@ -24,7 +24,6 @@ import com.ctrlvnt.rytm.data.model.PlaylistMetadataResponse
 import com.ctrlvnt.rytm.data.model.SearchResponse
 import com.ctrlvnt.rytm.data.model.VideoItem
 import com.ctrlvnt.rytm.ui.MainActivity
-import com.ctrlvnt.rytm.ui.adapter.VideoAdapter
 import com.ctrlvnt.rytm.ui.fragment.YouTubePlayerSupport
 import com.ctrlvnt.rytm.utils.apikey.APIKEY
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -51,92 +50,6 @@ import java.util.Locale
  * @param showLimitDialog Se true, mostra un dialog invece del Toast in caso di limite API
  * @param onLimitReached (opzionale) callback da eseguire se viene raggiunto il limite API
  */
-fun performYouTubeSearch(
-    context: Context,
-    rootView: View,
-    recyclerViewId: Int,
-    searchQuery: String,
-) {
-    val recyclerView = rootView.findViewById<RecyclerView>(recyclerViewId)
-    recyclerView.layoutManager = LinearLayoutManager(context)
-
-    val apiManager = YouTubeApiManager()
-    val locale = Locale.getDefault()
-    var country = locale.country
-
-    if (locale.language == "en") country = "us"
-    else if (locale.language == "hi") country = "in"
-
-    apiManager.searchVideos(searchQuery, APIKEY, country, object : Callback<SearchResponse> {
-        @RequiresApi(Build.VERSION_CODES.O)
-        override fun onResponse(call: Call<SearchResponse>, response: Response<SearchResponse>) {
-            if (response.isSuccessful) {
-                val videos = response.body()?.items ?: emptyList()
-                val videoItems = videos.map { VideoItem(it.kind, it.id, it.snippet) }
-
-                val adapter = VideoAdapter(videoItems, null, "search")
-
-                adapter.onAddToQueueClickListener = { videoItem ->
-                    val videoIdStr = videoItem.id.videoId.toString()
-                    val videoToQueue = com.ctrlvnt.rytm.data.database.entities.Video(
-                        id = videoIdStr,
-                        title = videoItem.snippet.title,
-                        channelTitle = videoItem.snippet.channelTitle,
-                        thumbnailUrl = videoItem.snippet.thumbnails.high?.url
-                            ?: videoItem.snippet.thumbnails.default?.url ?: ""
-                    )
-
-                    CoroutineScope(Dispatchers.IO).launch {
-                        MainActivity.database.videoDao().insert(videoToQueue)
-
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(context, "Added to the queue!", Toast.LENGTH_SHORT)
-                                .show()
-                        }
-                    }
-                }
-
-                recyclerView.adapter = adapter
-
-                CoroutineScope(Dispatchers.IO).launch {
-                    val cacheDao = MainActivity.database.cacheDao()
-                    videos.forEach { video ->
-                        val entity = CacheEntity(
-                            videoId = video.id.videoId.toString(),
-                            title = video.snippet.title,
-                            channelTitle = video.snippet.channelTitle,
-                            thumbnailUrl = video.snippet.thumbnails.high?.url ?: ""
-                        )
-                        cacheDao.insert(entity)
-                    }
-                }
-
-            } else {
-                try {
-                    val banner = rootView.findViewById<TextView>(R.id.global_limit_banner)
-                    banner?.text = getLAResetTimeMessage(context)
-                    banner?.visibility = View.VISIBLE
-                    //showLimitReachedDialog(context)
-                    loadFromCache(context, recyclerView, searchQuery)
-                } catch (e: JSONException) {
-                    Log.e("YouTubeSearch", "Errore parsing JSON", e)
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.generic_error),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
-
-        override fun onFailure(call: Call<SearchResponse>, t: Throwable) {
-            Log.e("YouTubeSearch", "Errore API: ${t.message}")
-            Toast.makeText(context, context.getString(R.string.generic_error), Toast.LENGTH_SHORT)
-                .show()
-        }
-    })
-}
-
 fun showLimitReachedDialog(context: Context) {
     MaterialAlertDialogBuilder(context)
         .setTitle(R.string.limit_title)
@@ -193,38 +106,6 @@ fun fetchYoutubeVideoAsync(videoId: String, onResult: (Video?) -> Unit) {
     }
 }
 
-
-// to load local cache
-private fun loadFromCache(context: Context, recyclerView: RecyclerView, query: String) {
-    val noResultsText = (recyclerView.parent as View).findViewById<TextView>(R.id.no_results_text)
-    CoroutineScope(Dispatchers.IO).launch {
-        val cacheDao = MainActivity.database.cacheDao()
-        val cachedResults = cacheDao.searchByTitle(query)
-        withContext(Dispatchers.Main) {
-            if (cachedResults.isNotEmpty()) {
-                val videoItems = cachedResults.map {
-                    VideoItem(
-                        kind = "youtube#video",
-                        id = com.ctrlvnt.rytm.data.model.VideoId(it.videoId),
-                        snippet = com.ctrlvnt.rytm.data.model.Snippet(
-                            title = it.title,
-                            channelTitle = it.channelTitle,
-                            thumbnails = com.ctrlvnt.rytm.data.model.Thumbnails(
-                                default = com.ctrlvnt.rytm.data.model.Thumbnail(it.thumbnailUrl),
-                                medium = com.ctrlvnt.rytm.data.model.Thumbnail(it.thumbnailUrl),
-                                high = com.ctrlvnt.rytm.data.model.Thumbnail(it.thumbnailUrl)
-                            )
-                        )
-                    )
-                }
-                recyclerView.adapter = VideoAdapter(videoItems, null, "home")
-                Toast.makeText(context, "Showing cached results", Toast.LENGTH_SHORT).show()
-            } else {
-                noResultsText?.visibility = View.VISIBLE
-            }
-        }
-    }
-}
 
 @RequiresApi(Build.VERSION_CODES.O)
 fun getLAResetTimeMessage(context: Context): String {
