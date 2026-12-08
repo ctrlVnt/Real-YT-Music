@@ -18,7 +18,8 @@ data class VideoId(
 data class Snippet(
     val title: String,
     val channelTitle: String,
-    val thumbnails: Thumbnails
+    val thumbnails: Thumbnails,
+    val channelId: String? = null
 )
 
 data class Thumbnails(

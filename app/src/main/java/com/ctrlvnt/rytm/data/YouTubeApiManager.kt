@@ -26,6 +26,17 @@ class YouTubeApiManager {
         call.enqueue(callback)
     }
 
+    fun searchPlaylists(
+        query: String?,
+        channelId: String?,
+        apiKey: String,
+        geoCode: String,
+        callback: Callback<SearchResponse>
+    ) {
+        val call = apiService.searchPlaylists(apiKey = apiKey, query = query, channelId = channelId, regionCode = geoCode)
+        call.enqueue(callback)
+    }
+
     fun getPlaylistsVideos(
         apiKey: String,
         playlistId: String,

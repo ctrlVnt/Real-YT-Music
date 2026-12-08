@@ -5,7 +5,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -21,25 +20,28 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ctrlvnt.rytm.R
 import com.ctrlvnt.rytm.data.database.entities.Playlist
+import com.ctrlvnt.rytm.data.database.entities.Video
 import com.ctrlvnt.rytm.data.model.Snippet
 import com.ctrlvnt.rytm.data.model.Thumbnail
 import com.ctrlvnt.rytm.data.model.Thumbnails
 import com.ctrlvnt.rytm.data.model.VideoId
 import com.ctrlvnt.rytm.data.model.VideoItem
 import com.ctrlvnt.rytm.ui.MainActivity
+import com.ctrlvnt.rytm.ui.components.AddToPlaylistDialog
 import com.ctrlvnt.rytm.ui.components.ConfirmationDialog
 import com.ctrlvnt.rytm.ui.components.PlaylistItem
 import com.ctrlvnt.rytm.ui.components.SongItem
@@ -49,6 +51,7 @@ import com.ctrlvnt.rytm.ui.theme.RYTMTheme
 import com.ctrlvnt.rytm.ui.theme.RedPrimary
 import com.ctrlvnt.rytm.utils.extractPlaylistId
 import com.ctrlvnt.rytm.utils.extractYoutubeId
+import com.ctrlvnt.rytm.utils.fetchYoutubeVideoAsync
 import com.ctrlvnt.rytm.utils.savePlaylistFromApi
 
 class HomeActivity : Fragment() {
@@ -62,7 +65,12 @@ class HomeActivity : Fragment() {
                 RYTMTheme {
                     HomeScreen(
                         onOpenVideo = { videoId ->
-                            val fragment = YouTubePlayerSupport.newInstance(videoId, "fromoutside")
+                            val existing = MainActivity.database.videoDao().getVideo(videoId)
+                            if (existing != null) {
+                                existing.timestamp = System.currentTimeMillis()
+                                MainActivity.database.videoDao().insert(existing)
+                            }
+                            val fragment = YouTubePlayerSupport.newInstance(videoId, "Prev Search")
                             parentFragmentManager.beginTransaction()
                                 .replace(R.id.main_activity, fragment)
                                 .addToBackStack(null)
@@ -84,12 +92,13 @@ class HomeActivity : Fragment() {
                             if (query.startsWith("https://")) {
                                 val videoId = extractYoutubeId(query)
                                 if (videoId != null) {
-                                    val fragment = YouTubePlayerSupport().apply {
-                                        arguments = Bundle().apply {
-                                            putString("video_id", videoId)
-                                            putString("playlist_name", "fromoutside")
+                                    fetchYoutubeVideoAsync(videoId) { video ->
+                                        if (video != null) {
+                                            video.timestamp = System.currentTimeMillis()
+                                            MainActivity.database.videoDao().insert(video)
                                         }
                                     }
+                                    val fragment = YouTubePlayerSupport.newInstance(videoId, "fromoutside")
                                     parentFragmentManager.beginTransaction()
                                         .replace(R.id.main_activity, fragment)
                                         .addToBackStack(null)
@@ -129,7 +138,7 @@ fun HomeScreen(
     onExecuteSearch: (String) -> Unit
 ) {
     var playlists by remember { mutableStateOf(emptyList<Playlist>()) }
-    var historyVideos by remember { mutableStateOf(emptyList<VideoItem>()) }
+    var historyVideos by remember { mutableStateOf(emptyList<Video>()) }
 
     var searchQuery by remember { mutableStateOf("") }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -137,34 +146,36 @@ fun HomeScreen(
 
     var playlistToDelete by remember { mutableStateOf<Playlist?>(null) }
     var videoToDelete by remember { mutableStateOf<VideoItem?>(null) }
+    var videoForPlaylist by remember { mutableStateOf<VideoItem?>(null) }
     var showDeleteHistoryDialog by remember { mutableStateOf(false) }
     var showAddMenu by remember { mutableStateOf(false) }
 
     fun refreshData() {
         playlists = MainActivity.database.playlistDao().getAllPlaylists()
-        val videos = MainActivity.database.videoDao().getAll()
-        historyVideos = videos.map {
-            VideoItem(
-                kind = "youtube#video",
-                id = VideoId(it.id),
-                snippet = Snippet(
-                    title = it.title,
-                    channelTitle = it.channelTitle,
-                    thumbnails = Thumbnails(
-                        default = Thumbnail(it.thumbnailUrl),
-                        medium = Thumbnail(it.thumbnailUrl),
-                        high = Thumbnail(it.thumbnailUrl)
-                    )
-                )
-            )
+        historyVideos = MainActivity.database.videoDao().getAll()
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshData()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
-    LaunchedEffect(Unit) {
-        refreshData()
-    }
-
     val context = LocalContext.current
+
+    if (videoForPlaylist != null) {
+        AddToPlaylistDialog(
+            videoItem = videoForPlaylist!!,
+            onDismiss = { videoForPlaylist = null }
+        )
+    }
 
     if (showCreateDialog) {
         TextEditDialog(
@@ -465,11 +476,34 @@ fun HomeScreen(
                 }
             }
         } else {
-            items(historyVideos) { videoItem ->
+            items(historyVideos, key = { it.id }) { video ->
+                val videoItem = VideoItem(
+                    kind = "youtube#video",
+                    id = VideoId(video.id),
+                    snippet = Snippet(
+                        title = video.title,
+                        channelTitle = video.channelTitle,
+                        thumbnails = Thumbnails(
+                            default = Thumbnail(video.thumbnailUrl),
+                            medium = Thumbnail(video.thumbnailUrl),
+                            high = Thumbnail(video.thumbnailUrl)
+                        )
+                    )
+                )
+
                 SongItem(
                     videoItem = videoItem,
+                    isPinned = video.isPinned,
                     onClick = {
-                        videoItem.id.videoId?.let { onOpenVideo(it) }
+                        onOpenVideo(video.id)
+                    },
+                    onPinClick = {
+                        val newPinned = !video.isPinned
+                        MainActivity.database.videoDao().updatePinnedStatus(video.id, newPinned)
+                        refreshData()
+                    },
+                    onAddToPlaylist = {
+                        videoForPlaylist = videoItem
                     },
                     onLongClick = { videoToDelete = videoItem }
                 )

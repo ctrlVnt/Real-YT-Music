@@ -14,11 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.ctrlvnt.rytm.R
 import com.ctrlvnt.rytm.data.model.VideoItem
 import com.ctrlvnt.rytm.ui.theme.RedPrimary
 
@@ -29,6 +31,9 @@ fun SongItem(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     onAddToQueue: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
+    onPinClick: (() -> Unit)? = null,
+    isPinned: Boolean = false,
     isCurrentPlaying: Boolean = false,
     textColor: Color = Color.Unspecified
 ) {
@@ -101,6 +106,26 @@ fun SongItem(
                     ) {
                         Text(text = "Playlist", fontSize = 12.sp, color = Color.White)
                     }
+                }
+            }
+
+            if (onPinClick != null) {
+                IconButton(onClick = onPinClick) {
+                    Icon(
+                        painter = painterResource(if (isPinned) R.drawable.baseline_pin else R.drawable.baseline_pin_outlined),
+                        contentDescription = if (isPinned) "Unpin" else "Pin",
+                        tint = if (isPinned) RedPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                }
+            }
+
+            if (onAddToPlaylist != null && videoItem.id.videoId != null) {
+                IconButton(onClick = onAddToPlaylist) {
+                    Icon(
+                        painter = painterResource(R.drawable.baseline_playlist_add_circle_24),
+                        contentDescription = "Add to Playlist",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
 

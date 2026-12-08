@@ -10,5 +10,6 @@ data class Video(
     val channelTitle: String,
     val thumbnailUrl: String,
 
-    var timestamp: Long = System.currentTimeMillis()
+    var timestamp: Long = System.currentTimeMillis(),
+    var isPinned: Boolean = false
 )

@@ -18,6 +18,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -34,12 +35,14 @@ import com.ctrlvnt.rytm.R
 import com.ctrlvnt.rytm.data.database.LocalDataBase
 import com.ctrlvnt.rytm.ui.components.TermsAndPrivacyDialog
 import com.ctrlvnt.rytm.ui.fragment.HomeActivity
+import com.ctrlvnt.rytm.ui.fragment.PlaylistsScreen
 import com.ctrlvnt.rytm.ui.fragment.Settings
 import com.ctrlvnt.rytm.ui.fragment.YouTubePlayerSupport
 import com.ctrlvnt.rytm.ui.services.GithubUpdateChecker
 import com.ctrlvnt.rytm.ui.theme.RYTMTheme
 import com.ctrlvnt.rytm.ui.theme.RedPrimary
 import com.ctrlvnt.rytm.utils.extractYoutubeId
+import com.ctrlvnt.rytm.utils.fetchYoutubeVideoAsync
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -123,6 +126,18 @@ class MainActivity : AppCompatActivity() {
                             onClick = {
                                 selectedTabState = 1
                                 supportFragmentManager.beginTransaction()
+                                    .replace(R.id.main_activity, PlaylistsScreen())
+                                    .commitNow()
+                            },
+                            icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Playlists") },
+                            label = { Text("Playlists") },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = RedPrimary)
+                        )
+                        NavigationBarItem(
+                            selected = selectedTabState == 2,
+                            onClick = {
+                                selectedTabState = 2
+                                supportFragmentManager.beginTransaction()
                                     .replace(R.id.main_activity, Settings())
                                     .commitNow()
                             },
@@ -161,7 +176,13 @@ class MainActivity : AppCompatActivity() {
         val uri = intent?.data
         val videoId = uri?.getQueryParameter("v")
         if (videoId != null) {
-            val fragment = YouTubePlayerSupport.newInstance(videoId, "home")
+            fetchYoutubeVideoAsync(videoId) { video ->
+                if (video != null) {
+                    video.timestamp = System.currentTimeMillis()
+                    database.videoDao().insert(video)
+                }
+            }
+            val fragment = YouTubePlayerSupport.newInstance(videoId, "fromoutside")
             supportFragmentManager.beginTransaction()
                 .replace(R.id.main_activity, HomeActivity())
                 .commitNow()
@@ -179,6 +200,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openVideoFragment(videoId: String) {
+        fetchYoutubeVideoAsync(videoId) { video ->
+            if (video != null) {
+                video.timestamp = System.currentTimeMillis()
+                database.videoDao().insert(video)
+            }
+        }
+
         val fragment = YouTubePlayerSupport.newInstance(videoId, "fromoutside")
 
         supportFragmentManager.beginTransaction()

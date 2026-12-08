@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +24,7 @@ import com.ctrlvnt.rytm.data.database.entities.Video
 import com.ctrlvnt.rytm.data.model.SearchResponse
 import com.ctrlvnt.rytm.data.model.VideoItem
 import com.ctrlvnt.rytm.ui.MainActivity
+import com.ctrlvnt.rytm.ui.components.AddToPlaylistDialog
 import com.ctrlvnt.rytm.ui.components.SongItem
 import com.ctrlvnt.rytm.ui.theme.RYTMTheme
 import com.ctrlvnt.rytm.utils.apikey.APIKEY
@@ -66,7 +67,21 @@ class SearchResultsFragment : Fragment() {
                         onBackClick = { parentFragmentManager.popBackStack() },
                         onItemClick = { videoItem ->
                             if (videoItem.id.videoId != null) {
-                                val fragment = YouTubePlayerSupport.newInstance(videoItem.id.videoId, "fromoutside")
+                                val videoIdStr = videoItem.id.videoId
+                                val videoToSave = Video(
+                                    id = videoIdStr,
+                                    title = videoItem.snippet.title,
+                                    channelTitle = videoItem.snippet.channelTitle,
+                                    thumbnailUrl = videoItem.snippet.thumbnails.high?.url
+                                        ?: videoItem.snippet.thumbnails.medium?.url
+                                        ?: videoItem.snippet.thumbnails.default?.url ?: "",
+                                    timestamp = System.currentTimeMillis()
+                                )
+                                CoroutineScope(Dispatchers.IO).launch {
+                                    MainActivity.database.videoDao().insert(videoToSave)
+                                }
+
+                                val fragment = YouTubePlayerSupport.newInstance(videoIdStr, "Prev Search")
                                 parentFragmentManager.beginTransaction()
                                     .replace(R.id.main_activity, fragment)
                                     .addToBackStack(null)
@@ -76,18 +91,21 @@ class SearchResultsFragment : Fragment() {
                             }
                         },
                         onAddToQueue = { videoItem ->
-                            val videoIdStr = videoItem.id.videoId.toString()
-                            val videoToQueue = Video(
-                                id = videoIdStr,
-                                title = videoItem.snippet.title,
-                                channelTitle = videoItem.snippet.channelTitle,
-                                thumbnailUrl = videoItem.snippet.thumbnails.high?.url
-                                    ?: videoItem.snippet.thumbnails.default?.url ?: ""
-                            )
-                            CoroutineScope(Dispatchers.IO).launch {
-                                MainActivity.database.videoDao().insert(videoToQueue)
-                                withContext(Dispatchers.Main) {
-                                    Toast.makeText(requireContext(), "Added to the queue!", Toast.LENGTH_SHORT).show()
+                            videoItem.id.videoId?.let { videoIdStr ->
+                                val videoToQueue = Video(
+                                    id = videoIdStr,
+                                    title = videoItem.snippet.title,
+                                    channelTitle = videoItem.snippet.channelTitle,
+                                    thumbnailUrl = videoItem.snippet.thumbnails.high?.url
+                                        ?: videoItem.snippet.thumbnails.medium?.url
+                                        ?: videoItem.snippet.thumbnails.default?.url ?: "",
+                                    timestamp = System.currentTimeMillis()
+                                )
+                                CoroutineScope(Dispatchers.IO).launch {
+                                    MainActivity.database.videoDao().insert(videoToQueue)
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(requireContext(), "Added to the queue!", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             }
                         }
@@ -108,6 +126,14 @@ fun SearchResultsScreen(
 ) {
     var searchResults by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var videoForPlaylist by remember { mutableStateOf<VideoItem?>(null) }
+
+    if (videoForPlaylist != null) {
+        AddToPlaylistDialog(
+            videoItem = videoForPlaylist!!,
+            onDismiss = { videoForPlaylist = null }
+        )
+    }
 
     LaunchedEffect(query) {
         if (query.isNotBlank()) {
@@ -141,7 +167,7 @@ fun SearchResultsScreen(
                 title = { Text(text = "Search: $query") },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -173,6 +199,7 @@ fun SearchResultsScreen(
                         SongItem(
                             videoItem = item,
                             onClick = { onItemClick(item) },
+                            onAddToPlaylist = { videoForPlaylist = item },
                             onAddToQueue = { onAddToQueue(item) }
                         )
                     }

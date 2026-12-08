@@ -18,9 +18,19 @@ interface YouTubeApiService {
         @Query("type") type: String = "video,playlist"
     ): Call<SearchResponse>
 
+    @GET("search")
+    fun searchPlaylists(
+        @Query("key") apiKey: String,
+        @Query("q") query: String? = null,
+        @Query("channelId") channelId: String? = null,
+        @Query("regionCode") regionCode: String = "US",
+        @Query("part") part: String = "snippet",
+        @Query("maxResults") maxResults: Int = 25,
+        @Query("type") type: String = "playlist"
+    ): Call<SearchResponse>
+
     @GET("playlistItems")
     fun getPlaylistItems(
-
         @Query("key") apiKey: String,
         @Query("playlistId") playlistId: String,
         @Query("part") part: String = "snippet",

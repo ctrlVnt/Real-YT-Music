@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
@@ -52,6 +52,7 @@ import com.ctrlvnt.rytm.data.model.Thumbnails
 import com.ctrlvnt.rytm.data.model.VideoId
 import com.ctrlvnt.rytm.data.model.VideoItem
 import com.ctrlvnt.rytm.ui.MainActivity
+import com.ctrlvnt.rytm.ui.components.AddToPlaylistDialog
 import com.ctrlvnt.rytm.ui.components.ConfirmationDialog
 import com.ctrlvnt.rytm.ui.components.SongItem
 import com.ctrlvnt.rytm.ui.components.TextEditDialog
@@ -212,9 +213,37 @@ fun YouTubePlayerScreen(
 
     var showEditDialog by remember { mutableStateOf(false) }
     var showTimerDialog by remember { mutableStateOf(false) }
-    var showSelectPlaylistDialog by remember { mutableStateOf(false) }
     var videoToDeleteFromPlaylist by remember { mutableStateOf<VideoItem?>(null) }
+    var videoForPlaylist by remember { mutableStateOf<VideoItem?>(null) }
     var activePlayer by remember { mutableStateOf<YouTubePlayer?>(null) }
+
+    fun ensureVideoInHistory(vId: String) {
+        if (vId.isBlank()) return
+        val existing = MainActivity.database.videoDao().getVideo(vId)
+        if (existing != null) {
+            existing.timestamp = System.currentTimeMillis()
+            MainActivity.database.videoDao().insert(existing)
+        } else {
+            val cacheItem = MainActivity.database.cacheDao().getById(vId)
+            if (cacheItem != null) {
+                val video = Video(
+                    id = cacheItem.videoId,
+                    title = cacheItem.title,
+                    channelTitle = cacheItem.channelTitle,
+                    thumbnailUrl = cacheItem.thumbnailUrl,
+                    timestamp = System.currentTimeMillis()
+                )
+                MainActivity.database.videoDao().insert(video)
+            } else {
+                fetchYoutubeVideoAsync(vId) { fetchedVideo ->
+                    if (fetchedVideo != null) {
+                        fetchedVideo.timestamp = System.currentTimeMillis()
+                        MainActivity.database.videoDao().insert(fetchedVideo)
+                    }
+                }
+            }
+        }
+    }
 
     fun loadVideos() {
         videosList = if (currentPlaylistName == "fromoutside" || currentPlaylistName == "Prev Search") {
@@ -228,6 +257,13 @@ fun YouTubePlayerScreen(
 
     LaunchedEffect(currentPlaylistName) {
         loadVideos()
+    }
+
+    if (videoForPlaylist != null) {
+        AddToPlaylistDialog(
+            videoItem = videoForPlaylist!!,
+            onDismiss = { videoForPlaylist = null }
+        )
     }
 
     if (showEditDialog) {
@@ -287,7 +323,7 @@ fun YouTubePlayerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBackClick) {
-                    Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
+                    Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
                 }
 
                 Text(
@@ -323,12 +359,12 @@ fun YouTubePlayerScreen(
             if (!isLocked) {
                 // YouTube Player View Container
                 AndroidView(
-                    factory = { context ->
-                        YouTubePlayerView(context).apply {
+                    factory = { ctx ->
+                        YouTubePlayerView(ctx).apply {
                             enableAutomaticInitialization = false
-                            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+                            val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
                             val captions = if (prefs.getBoolean("captions_option", false)) 1 else 0
-                            val options = IFramePlayerOptions.Builder(context)
+                            val options = IFramePlayerOptions.Builder(ctx)
                                 .controls(1)
                                 .fullscreen(1)
                                 .ccLoadPolicy(captions)
@@ -342,6 +378,7 @@ fun YouTubePlayerScreen(
                                     onPlayerReady(youTubePlayer, this@apply)
                                     val minutes = MainActivity.database.getMinutesByVideoId(videoId)
                                     youTubePlayer.loadVideo(videoId, minutes)
+                                    ensureVideoInHistory(videoId)
                                 }
 
                                 override fun onStateChange(
@@ -350,14 +387,20 @@ fun YouTubePlayerScreen(
                                 ) {
                                     if (state == PlayerConstants.PlayerState.ENDED) {
                                         if (repeatOption) {
-                                            youTubePlayer.loadVideo(videosList.getOrNull(currentPlayingIndex)?.id ?: videoId, 0f)
+                                            val nextId = videosList.getOrNull(currentPlayingIndex)?.id ?: videoId
+                                            youTubePlayer.loadVideo(nextId, 0f)
+                                            ensureVideoInHistory(nextId)
                                         } else if (shuffleOption && videosList.isNotEmpty()) {
                                             val randomIndex = Random.nextInt(0, videosList.size)
                                             currentPlayingIndex = randomIndex
-                                            youTubePlayer.loadVideo(videosList[randomIndex].id, 0f)
+                                            val nextId = videosList[randomIndex].id
+                                            youTubePlayer.loadVideo(nextId, 0f)
+                                            ensureVideoInHistory(nextId)
                                         } else if (videosList.isNotEmpty() && currentPlayingIndex < videosList.size - 1) {
                                             currentPlayingIndex++
-                                            youTubePlayer.loadVideo(videosList[currentPlayingIndex].id, 0f)
+                                            val nextId = videosList[currentPlayingIndex].id
+                                            youTubePlayer.loadVideo(nextId, 0f)
+                                            ensureVideoInHistory(nextId)
                                         }
                                     }
                                 }
@@ -413,6 +456,27 @@ fun YouTubePlayerScreen(
                             tint = if (timerOption) RedPrimary else MaterialTheme.colorScheme.onBackground
                         )
                     }
+
+                    IconButton(onClick = {
+                        val currentVideo = videosList.getOrNull(currentPlayingIndex)
+                        if (currentVideo != null) {
+                            videoForPlaylist = VideoItem(
+                                kind = "youtube#video",
+                                id = VideoId(currentVideo.id),
+                                snippet = Snippet(
+                                    title = currentVideo.title,
+                                    channelTitle = currentVideo.channelTitle,
+                                    thumbnails = Thumbnails(Thumbnail(currentVideo.thumbnailUrl), Thumbnail(currentVideo.thumbnailUrl), Thumbnail(currentVideo.thumbnailUrl))
+                                )
+                            )
+                        }
+                    }) {
+                        Icon(
+                            painter = painterResource(R.drawable.baseline_playlist_add_circle_24),
+                            contentDescription = "Add to Playlist",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -440,7 +504,13 @@ fun YouTubePlayerScreen(
                             isCurrentPlaying = (index == currentPlayingIndex),
                             onClick = {
                                 currentPlayingIndex = index
-                                item.id.videoId?.let { activePlayer?.loadVideo(it, 0f) }
+                                item.id.videoId?.let { vId ->
+                                    activePlayer?.loadVideo(vId, 0f)
+                                    ensureVideoInHistory(vId)
+                                }
+                            },
+                            onAddToPlaylist = {
+                                videoForPlaylist = item
                             },
                             onLongClick = { videoToDeleteFromPlaylist = item }
                         )

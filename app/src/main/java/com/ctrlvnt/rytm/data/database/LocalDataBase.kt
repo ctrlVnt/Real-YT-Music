@@ -7,19 +7,21 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.ctrlvnt.rytm.data.database.dao.CacheDao
+import com.ctrlvnt.rytm.data.database.dao.FavoriteChannelDao
 import com.ctrlvnt.rytm.data.database.dao.PlaylistDao
 import com.ctrlvnt.rytm.data.database.dao.PlaylistVideoDao
 import com.ctrlvnt.rytm.data.database.dao.SaveMinutesDao
 import com.ctrlvnt.rytm.data.database.dao.VideoDao
 import com.ctrlvnt.rytm.data.database.entities.CacheEntity
+import com.ctrlvnt.rytm.data.database.entities.FavoriteChannel
 import com.ctrlvnt.rytm.data.database.entities.Playlist
 import com.ctrlvnt.rytm.data.database.entities.PlaylistVideo
 import com.ctrlvnt.rytm.data.database.entities.SaveMinutes
 import com.ctrlvnt.rytm.data.database.entities.Video
 
 @Database(
-    entities = [Video::class, Playlist::class, PlaylistVideo::class, SaveMinutes::class, CacheEntity::class],
-    version = 10
+    entities = [Video::class, Playlist::class, PlaylistVideo::class, SaveMinutes::class, CacheEntity::class, FavoriteChannel::class],
+    version = 12
 )
 abstract class LocalDataBase : RoomDatabase() {
     abstract fun videoDao(): VideoDao
@@ -27,6 +29,7 @@ abstract class LocalDataBase : RoomDatabase() {
     abstract fun playlisVideotDao(): PlaylistVideoDao
     abstract fun saveMinutesDao(): SaveMinutesDao
     abstract fun cacheDao(): CacheDao
+    abstract fun favoriteChannelDao(): FavoriteChannelDao
 
     fun insertVideo(video: Video) {
         videoDao().insert(video)
@@ -243,6 +246,23 @@ abstract class LocalDataBase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE `videos` ADD COLUMN `isPinned` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `favorite_channels` " +
+                            "(`channelId` TEXT NOT NULL, " +
+                            "`channelTitle` TEXT NOT NULL, " +
+                            "`thumbnailUrl` TEXT NOT NULL, " +
+                            "PRIMARY KEY(`channelId`))"
+                )
+            }
+        }
 
         fun getDatabase(context: Context): LocalDataBase {
             return INSTANCE ?: synchronized(this) {
@@ -259,6 +279,8 @@ abstract class LocalDataBase : RoomDatabase() {
                     .addMigrations(MIGRATION_7_8)
                     .addMigrations(MIGRATION_8_9)
                     .addMigrations(MIGRATION_9_10)
+                    .addMigrations(MIGRATION_10_11)
+                    .addMigrations(MIGRATION_11_12)
                     .build()
                 INSTANCE = instance
                 instance
