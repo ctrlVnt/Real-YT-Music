@@ -13,17 +13,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.Fragment
+import com.ctrlvnt.rytm.ui.components.RYTMTopAppBar
 import com.ctrlvnt.rytm.ui.components.ReportedIssueItem
 import com.ctrlvnt.rytm.ui.services.GithubIssueReporter
 import com.ctrlvnt.rytm.ui.theme.RYTMTheme
@@ -51,14 +54,13 @@ class BugReportFragment : Fragment() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BugReportScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val PREFS_NAME = "bug_report_prefs"
-    val ISSUES_KEY = "saved_issues"
+    val prefsName = "bug_report_prefs"
+    val issuesKey = "saved_issues"
 
     var titleText by remember { mutableStateOf("") }
     var descText by remember { mutableStateOf("") }
@@ -68,8 +70,8 @@ fun BugReportScreen(
     var reportedIssues by remember { mutableStateOf(emptyList<ReportedIssue>()) }
 
     fun loadIssues() {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val jsonString = prefs.getString(ISSUES_KEY, null)
+        val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val jsonString = prefs.getString(issuesKey, null)
         val list = mutableListOf<ReportedIssue>()
         if (!jsonString.isNullOrEmpty()) {
             try {
@@ -86,7 +88,7 @@ fun BugReportScreen(
     }
 
     fun saveIssues(newList: List<ReportedIssue>) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val jsonArray = JSONArray()
         for (issue in newList) {
             val jsonObject = JSONObject().apply {
@@ -95,7 +97,7 @@ fun BugReportScreen(
             }
             jsonArray.put(jsonObject)
         }
-        prefs.edit().putString(ISSUES_KEY, jsonArray.toString()).apply()
+        prefs.edit().putString(issuesKey, jsonArray.toString()).apply()
         reportedIssues = newList
     }
 
@@ -105,17 +107,9 @@ fun BugReportScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Report a Bug") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
-                )
+            RYTMTopAppBar(
+                title = "Report a Bug",
+                onBackClick = onBack
             )
         }
     ) { padding ->
@@ -123,6 +117,7 @@ fun BugReportScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .padding(top = 8.dp)
                 .background(MaterialTheme.colorScheme.background)
                 .padding(16.dp)
         ) {
@@ -175,7 +170,7 @@ fun BugReportScreen(
                         context = context,
                         title = title,
                         description = descText.trim().ifEmpty { null },
-                        onSuccess = { issueUrl ->
+                        onSuccess = { issueUrl: String ->
                             isSubmitting = false
                             val updated = listOf(ReportedIssue(title, issueUrl)) + reportedIssues
                             saveIssues(updated)

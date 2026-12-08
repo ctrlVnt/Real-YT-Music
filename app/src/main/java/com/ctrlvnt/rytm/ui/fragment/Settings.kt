@@ -29,6 +29,7 @@ import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
 import com.ctrlvnt.rytm.R
 import com.ctrlvnt.rytm.ui.TutorialActivity
+import com.ctrlvnt.rytm.ui.components.RYTMTopAppBar
 import com.ctrlvnt.rytm.ui.theme.RYTMTheme
 import com.ctrlvnt.rytm.ui.theme.RedPrimary
 import com.ctrlvnt.rytm.utils.setLocale
@@ -42,25 +43,37 @@ class Settings : Fragment() {
         return ComposeView(requireContext()).apply {
             setContent {
                 RYTMTheme {
-                    SettingsScreen(
-                        onOpenBugReport = {
-                            parentFragmentManager.beginTransaction()
-                                .replace(R.id.main_activity, BugReportFragment())
-                                .addToBackStack(null)
-                                .commit()
-                        },
-                        onApplyNavBarVisibility = { show ->
-                            val window = requireActivity().window
-                            val insetsController = WindowInsetsControllerCompat(window, window.decorView)
-                            if (show) {
-                                insetsController.show(WindowInsetsCompat.Type.navigationBars())
-                            } else {
-                                insetsController.hide(WindowInsetsCompat.Type.navigationBars())
-                                insetsController.systemBarsBehavior =
-                                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                            }
+                    Scaffold(
+                        topBar = {
+                            RYTMTopAppBar(title = stringResource(R.string.settings))
                         }
-                    )
+                    ) { padding ->
+                        Box(
+                            modifier = Modifier
+                                .padding(padding)
+                                .padding(top = 8.dp)
+                        ) {
+                            SettingsScreen(
+                                onOpenBugReport = {
+                                    parentFragmentManager.beginTransaction()
+                                        .replace(R.id.main_activity, BugReportFragment())
+                                        .addToBackStack(null)
+                                        .commit()
+                                },
+                                onApplyNavBarVisibility = { show ->
+                                    val window = requireActivity().window
+                                    val insetsController = WindowInsetsControllerCompat(window, window.decorView)
+                                    if (show) {
+                                        insetsController.show(WindowInsetsCompat.Type.navigationBars())
+                                    } else {
+                                        insetsController.hide(WindowInsetsCompat.Type.navigationBars())
+                                        insetsController.systemBarsBehavior =
+                                            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -115,16 +128,7 @@ fun SettingsScreen(
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(16.dp)
     ) {
-        item {
-            Text(
-                text = stringResource(R.string.settings),
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(vertical = 12.dp)
-            )
-        }
-
+        // Removed explicit Title Text item
         item {
             SettingsCategoryHeader(title = stringResource(R.string.general))
 

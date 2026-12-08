@@ -44,6 +44,7 @@ import com.ctrlvnt.rytm.ui.MainActivity
 import com.ctrlvnt.rytm.ui.components.AddToPlaylistDialog
 import com.ctrlvnt.rytm.ui.components.ConfirmationDialog
 import com.ctrlvnt.rytm.ui.components.PlaylistItem
+import com.ctrlvnt.rytm.ui.components.RYTMTopAppBar
 import com.ctrlvnt.rytm.ui.components.SongItem
 import com.ctrlvnt.rytm.ui.components.TextEditDialog
 import com.ctrlvnt.rytm.ui.theme.DarkGrey
@@ -198,18 +199,8 @@ fun HomeScreen(
             hint = "Link",
             confirmButtonText = "Import",
             onConfirm = { link ->
-                if (link.isNotBlank()) {
-                    val playlistId = extractPlaylistId(link)
-                    if (playlistId != null) {
-                        val fakeItem = VideoItem(
-                            kind = "youtube#playlist",
-                            id = VideoId(videoId = null, playlistId = playlistId),
-                            snippet = Snippet("", "", Thumbnails(Thumbnail(""), Thumbnail(""), Thumbnail("")))
-                        )
-                        savePlaylistFromApi(context, fakeItem)
-                        showImportDialog = false
-                    }
-                }
+                onExecuteSearch(link)
+                showImportDialog = false
             },
             onDismiss = { showImportDialog = false }
         )
@@ -217,10 +208,10 @@ fun HomeScreen(
 
     if (playlistToDelete != null) {
         ConfirmationDialog(
-            title = stringResource(R.string.delete_confirmation_title),
-            message = stringResource(R.string.delete_confirmation),
+            title = "Delete Playlist?",
+            message = "Are you sure you want to delete ${playlistToDelete?.playlistName}?",
             onConfirm = {
-                MainActivity.database.deletePlaylist(playlistToDelete!!)
+                MainActivity.database.playlistDao().deletePlaylist(playlistToDelete!!)
                 playlistToDelete = null
                 refreshData()
             },
@@ -228,24 +219,10 @@ fun HomeScreen(
         )
     }
 
-    if (videoToDelete != null) {
-        ConfirmationDialog(
-            title = stringResource(R.string.delete_confirmation_title),
-            message = stringResource(R.string.delete_confirmation),
-            onConfirm = {
-                videoToDelete?.id?.videoId?.let { MainActivity.database.videoDao().delete(it) }
-                videoToDelete = null
-                refreshData()
-            },
-            onDismiss = { videoToDelete = null }
-        )
-    }
-
     if (showDeleteHistoryDialog) {
         ConfirmationDialog(
-            title = stringResource(R.string.confirm_delete_history),
-            message = stringResource(R.string.confirm_delete_history_message),
-            confirmText = stringResource(R.string.accept),
+            title = "Delete All History?",
+            message = "Are you sure you want to clear your entire history?",
             onConfirm = {
                 MainActivity.database.deleteAllVideos()
                 showDeleteHistoryDialog = false
@@ -255,165 +232,115 @@ fun HomeScreen(
         )
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        item {
-            // Header: Logo & App Name
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.logo_dark),
-                    contentDescription = "Logo",
-                    modifier = Modifier.size(40.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.app_name),
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
-        }
-
-        item {
-            // Search Section
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(text = stringResource(R.string.placeholder)) },
-                    trailingIcon = {
-                        IconButton(onClick = {
-                            if (searchQuery.isNotBlank()) onExecuteSearch(searchQuery)
-                        }) {
-                            Icon(imageVector = Icons.Default.Search, contentDescription = "Search")
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (searchQuery.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = { onExecuteSearch(searchQuery) },
-                        colors = ButtonDefaults.buttonColors(containerColor = RedPrimary),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) {
-                        Text(text = "Search", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
+    Scaffold(
+        topBar = {
+            RYTMTopAppBar(
+                title = stringResource(R.string.app_name),
+                navigationIcon = {
+                    Image(
+                        painter = painterResource(R.drawable.logo_dark),
+                        contentDescription = "Logo",
+                        modifier = Modifier
+                            .size(36.dp)
+                            .padding(start = 8.dp)
+                    )
                 }
-            }
+            )
         }
-
-        item {
-            // Playlists Header & FAB
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.playlists).uppercase(),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-
-                Box {
-                    FloatingActionButton(
-                        onClick = { showAddMenu = true },
-                        containerColor = RedPrimary,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = "Add Playlist", tint = Color.White)
-                    }
-
-                    DropdownMenu(
-                        expanded = showAddMenu,
-                        onDismissRequest = { showAddMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Create Playlist") },
-                            onClick = {
-                                showAddMenu = false
-                                showCreateDialog = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Import Playlist") },
-                            onClick = {
-                                showAddMenu = false
-                                showImportDialog = true
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            // Playlists Horizontal List or No Playlists Card
-            if (playlists.isEmpty()) {
-                Card(
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(top = 8.dp)
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            item {
+                // Search Section
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = DarkGrey)
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = stringResource(R.string.you_don_t_have_already_playlist_create_the_firstone),
-                            color = Color.White,
-                            fontSize = 16.sp
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            modifier = Modifier.fillMaxWidth()
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(text = stringResource(R.string.placeholder)) },
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                if (searchQuery.isNotBlank()) onExecuteSearch(searchQuery)
+                            }) {
+                                Icon(imageVector = Icons.Default.Search, contentDescription = "Search")
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (searchQuery.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = { onExecuteSearch(searchQuery) },
+                            colors = ButtonDefaults.buttonColors(containerColor = RedPrimary),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) {
-                            Button(
-                                onClick = { showCreateDialog = true },
-                                shape = RoundedCornerShape(5.dp)
-                            ) {
-                                Text(text = "Create")
-                            }
-                            Button(
-                                onClick = { showImportDialog = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = RedPrimary),
-                                shape = RoundedCornerShape(5.dp)
-                            ) {
-                                Text(text = "Import", color = Color.White)
-                            }
+                            Text(text = "Search", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-            } else {
+            }
+
+            item {
+                // Playlists Header & FAB
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Playlists",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Row {
+                        IconButton(onClick = { showAddMenu = true }) {
+                            Icon(Icons.Default.Add, contentDescription = "Add")
+                        }
+                        DropdownMenu(
+                            expanded = showAddMenu,
+                            onDismissRequest = { showAddMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Create Playlist") },
+                                onClick = {
+                                    showCreateDialog = true
+                                    showAddMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Import Playlist") },
+                                onClick = {
+                                    showImportDialog = true
+                                    showAddMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
                 LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(playlists) { playlist ->
                         PlaylistItem(
@@ -424,73 +351,41 @@ fun HomeScreen(
                     }
                 }
             }
-        }
 
-        item {
-            // Search History Header & Clear FAB
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.prev_search).uppercase(),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-
-                if (historyVideos.isNotEmpty()) {
-                    FloatingActionButton(
-                        onClick = { showDeleteHistoryDialog = true },
-                        containerColor = RedPrimary,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.Delete, contentDescription = "Clear History", tint = Color.White)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "History",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    IconButton(onClick = { showDeleteHistoryDialog = true }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Clear History")
                     }
                 }
             }
-        }
 
-        if (historyVideos.isEmpty()) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(30.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.share),
-                        contentDescription = "Empty History",
-                        modifier = Modifier.size(140.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = stringResource(R.string.empty_cronology),
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-            }
-        } else {
-            items(historyVideos, key = { it.id }) { video ->
+            items(historyVideos) { video ->
                 val videoItem = VideoItem(
                     kind = "youtube#video",
-                    id = VideoId(video.id),
+                    id = VideoId(videoId = video.id, playlistId = null),
                     snippet = Snippet(
                         title = video.title,
                         channelTitle = video.channelTitle,
                         thumbnails = Thumbnails(
-                            default = Thumbnail(video.thumbnailUrl),
+                            high = Thumbnail(video.thumbnailUrl),
                             medium = Thumbnail(video.thumbnailUrl),
-                            high = Thumbnail(video.thumbnailUrl)
+                            default = Thumbnail(video.thumbnailUrl)
                         )
                     )
                 )
-
                 SongItem(
                     videoItem = videoItem,
                     isPinned = video.isPinned,
@@ -504,8 +399,7 @@ fun HomeScreen(
                     },
                     onAddToPlaylist = {
                         videoForPlaylist = videoItem
-                    },
-                    onLongClick = { videoToDelete = videoItem }
+                    }
                 )
             }
         }

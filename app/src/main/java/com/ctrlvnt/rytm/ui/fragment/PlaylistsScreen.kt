@@ -38,6 +38,7 @@ import com.ctrlvnt.rytm.data.model.PlaylistItemsResponse
 import com.ctrlvnt.rytm.data.model.SearchResponse
 import com.ctrlvnt.rytm.data.model.VideoItem
 import com.ctrlvnt.rytm.ui.MainActivity
+import com.ctrlvnt.rytm.ui.components.RYTMTopAppBar
 import com.ctrlvnt.rytm.ui.components.TextEditDialog
 import com.ctrlvnt.rytm.ui.theme.RYTMTheme
 import com.ctrlvnt.rytm.ui.theme.RedPrimary
@@ -146,24 +147,14 @@ fun PlaylistsFragmentContent(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        "Playlists",
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = RedPrimary
-                )
-            )
+            RYTMTopAppBar(title = "Playlists")
         }
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .padding(top = 8.dp)
         ) {
             Column(
                 modifier = Modifier
