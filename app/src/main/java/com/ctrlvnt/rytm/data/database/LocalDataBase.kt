@@ -21,7 +21,7 @@ import com.ctrlvnt.rytm.data.database.entities.Video
 
 @Database(
     entities = [Video::class, Playlist::class, PlaylistVideo::class, SaveMinutes::class, CacheEntity::class, FavoriteChannel::class],
-    version = 12
+    version = 13
 )
 abstract class LocalDataBase : RoomDatabase() {
     abstract fun videoDao(): VideoDao
@@ -44,13 +44,19 @@ abstract class LocalDataBase : RoomDatabase() {
     }
 
     fun editPlaylistName(oldName: String, newName: String) {
-        playlistDao().updatePlaylistName(oldName, newName)
-        playlisVideotDao().updatePlaylistName(oldName, newName)
+        // Use transaction to ensure both updates happen atomically
+        runInTransaction {
+            playlistDao().updatePlaylistName(oldName, newName)
+            playlisVideotDao().updatePlaylistName(oldName, newName)
+        }
     }
 
     fun deletePlaylist(playlistItem: Playlist) {
-        playlistDao().deletePlaylist(playlistItem)
-        playlisVideotDao().deletePlaylistVideos(playlistItem.playlistName)
+        // Use transaction to ensure both deletes happen atomically
+        runInTransaction {
+            playlistDao().deletePlaylist(playlistItem)
+            playlisVideotDao().deletePlaylistVideos(playlistItem.playlistName)
+        }
     }
 
     fun getMinutesByVideoId(videoId: String): Float {
@@ -264,6 +270,36 @@ abstract class LocalDataBase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Add unique index on playlistName to support foreign key constraints
+                // First, recreate playlistvideo table with foreign key constraint
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `playlistvideo_new` " +
+                            "(`playlistName` TEXT NOT NULL, " +
+                            "`videoId` TEXT NOT NULL, " +
+                            "`title` TEXT NOT NULL, " +
+                            "`channelTitle` TEXT NOT NULL, " +
+                            "`thumbnailUrl` TEXT NOT NULL, " +
+                            "`position` INTEGER NOT NULL DEFAULT 0, " +
+                            "PRIMARY KEY(`playlistName`, `videoId`), " +
+                            "FOREIGN KEY(`playlistName`) REFERENCES `playlist`(`playlistName`) ON DELETE CASCADE)"
+                )
+
+                database.execSQL(
+                    "INSERT INTO `playlistvideo_new` " +
+                            "(`playlistName`, `videoId`, `title`, `channelTitle`, `thumbnailUrl`, `position`) " +
+                            "SELECT `playlistName`, `videoId`, `title`, `channelTitle`, `thumbnailUrl`, `position` FROM `playlistvideo`"
+                )
+
+                database.execSQL("DROP TABLE `playlistvideo`")
+                database.execSQL("ALTER TABLE `playlistvideo_new` RENAME TO `playlistvideo`")
+
+                // Add unique index on playlistName in playlist table
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_playlist_playlistName` ON `playlist` (`playlistName`)")
+            }
+        }
+
         fun getDatabase(context: Context): LocalDataBase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -281,6 +317,7 @@ abstract class LocalDataBase : RoomDatabase() {
                     .addMigrations(MIGRATION_9_10)
                     .addMigrations(MIGRATION_10_11)
                     .addMigrations(MIGRATION_11_12)
+                    .addMigrations(MIGRATION_12_13)
                     .build()
                 INSTANCE = instance
                 instance
