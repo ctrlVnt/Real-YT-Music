@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.ctrlvnt.rytm.R
 import com.ctrlvnt.rytm.ui.services.GithubIssueReporter
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import org.json.JSONArray
 import org.json.JSONObject
@@ -68,6 +69,7 @@ class BugReportFragment : Fragment() {
     private lateinit var titleInput: TextInputEditText
     private lateinit var descInput: TextInputEditText
     private lateinit var submitButton: MaterialButton
+    private lateinit var openGithubButton: MaterialButton
     private lateinit var recyclerView: RecyclerView
     private lateinit var adapter: ReportedIssuesAdapter
     private val reportedIssues = mutableListOf<ReportedIssue>()
@@ -84,12 +86,19 @@ class BugReportFragment : Fragment() {
         titleInput = view.findViewById(R.id.bug_title_input)
         descInput = view.findViewById(R.id.bug_desc_input)
         submitButton = view.findViewById(R.id.submit_bug_button)
+        openGithubButton = view.findViewById(R.id.open_github_button)
         recyclerView = view.findViewById(R.id.issues_recycler_view)
 
         setupRecyclerView()
         loadIssues()
 
         submitButton.setOnClickListener { submitBug() }
+        openGithubButton.setOnClickListener {
+            val title = titleInput.text.toString().trim()
+            val desc = descInput.text.toString().trim()
+            val ctx = context ?: return@setOnClickListener
+            GithubIssueReporter.openInBrowser(ctx, title, desc.ifEmpty { null })
+        }
 
         return view
     }
@@ -130,7 +139,7 @@ class BugReportFragment : Fragment() {
             title = title,
             description = desc.ifEmpty { null },
             onSuccess = { issueUrl ->
-                requireActivity().runOnUiThread {
+                activity?.runOnUiThread {
                     submitButton.isEnabled = true
                     titleInput.text?.clear()
                     descInput.text?.clear()
@@ -146,13 +155,28 @@ class BugReportFragment : Fragment() {
                 }
             },
             onError = {
-                requireActivity().runOnUiThread {
+                activity?.runOnUiThread {
                     submitButton.isEnabled = true
-                    Toast.makeText(requireContext(), "Failed to send report", Toast.LENGTH_LONG)
-                        .show()
+                    Toast.makeText(context, "Failed to send report", Toast.LENGTH_SHORT).show()
+                    showFailureFallbackDialog(title, desc)
                 }
             }
         )
+    }
+
+    private fun showFailureFallbackDialog(title: String, desc: String) {
+        val ctx = context ?: return
+        MaterialAlertDialogBuilder(ctx, R.style.RoundedAlertDialog)
+            .setTitle(R.string.bug_report_failed_title)
+            .setMessage(R.string.bug_report_failed_message)
+            .setPositiveButton(R.string.bug_report_open_browser) { _, _ ->
+                GithubIssueReporter.openInBrowser(ctx, title, desc.ifEmpty { null })
+            }
+            .setNeutralButton(R.string.bug_report_retry) { _, _ ->
+                submitBug()
+            }
+            .setNegativeButton(R.string.bug_report_cancel, null)
+            .show()
     }
 
     private fun saveIssues() {

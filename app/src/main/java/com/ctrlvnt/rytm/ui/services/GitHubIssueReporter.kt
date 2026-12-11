@@ -1,6 +1,8 @@
 package com.ctrlvnt.rytm.ui.services
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import com.ctrlvnt.rytm.R
@@ -22,9 +24,74 @@ object GithubIssueReporter {
     private const val OWNER = "ctrlVnt"
     private const val REPO = "Real-YT-Music"
     private const val API_URL = "https://api.github.com/repos/$OWNER/$REPO/issues"
+    private const val NEW_ISSUE_WEB_URL = "https://github.com/$OWNER/$REPO/issues/new"
 
     private val client = OkHttpClient()
     private val JSON = "application/json; charset=utf-8".toMediaType()
+
+    /**
+     * Builds the standardized markdown issue body including user description
+     * and automatic device info.
+     */
+    fun buildIssueBody(context: Context, description: String? = null): String {
+        val appVersion = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to get app version", e)
+            "unknown"
+        }
+
+        return buildString {
+            appendLine(context.getString(R.string.github_issue_user_description))
+            appendLine(if (description.isNullOrBlank()) context.getString(R.string.github_issue_no_description) else description)
+            appendLine()
+            appendLine("---")
+            appendLine(context.getString(R.string.github_issue_device_info))
+            appendLine(context.getString(R.string.github_issue_app_version, appVersion))
+            appendLine(
+                context.getString(
+                    R.string.github_issue_android_version,
+                    Build.VERSION.RELEASE,
+                    Build.VERSION.SDK_INT
+                )
+            )
+            appendLine(
+                context.getString(
+                    R.string.github_issue_device,
+                    Build.MANUFACTURER,
+                    Build.MODEL
+                )
+            )
+        }
+    }
+
+    /**
+     * Opens the GitHub issue creation page in a web browser with pre-filled title and body.
+     */
+    fun openInBrowser(context: Context, title: String, description: String? = null): Boolean {
+        return try {
+            val issueTitle = if (title.isBlank()) {
+                "[User Report]"
+            } else {
+                context.getString(R.string.github_issue_title_prefix, title.take(80))
+            }
+            val body = buildIssueBody(context, description)
+
+            val uri = Uri.parse(NEW_ISSUE_WEB_URL).buildUpon()
+                .appendQueryParameter("title", issueTitle)
+                .appendQueryParameter("body", body)
+                .build()
+
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to open GitHub in browser", e)
+            false
+        }
+    }
 
     /**
      * Reports a bug/issue to GitHub.
@@ -52,30 +119,7 @@ object GithubIssueReporter {
         }
 
         val issueTitle = context.getString(R.string.github_issue_title_prefix, title.take(80))
-
-        val body = buildString {
-            appendLine(context.getString(R.string.github_issue_user_description))
-            appendLine(if (description.isNullOrBlank()) context.getString(R.string.github_issue_no_description) else description)
-            appendLine()
-            appendLine("---")
-            appendLine(context.getString(R.string.github_issue_device_info))
-            appendLine(context.getString(R.string.github_issue_app_version, appVersion))
-            appendLine(
-                context.getString(
-                    R.string.github_issue_android_version,
-                    Build.VERSION.RELEASE,
-                    Build.VERSION.SDK_INT
-                )
-            )
-            appendLine(
-                context.getString(
-                    R.string.github_issue_device,
-                    Build.MANUFACTURER,
-                    Build.MODEL
-                )
-            )
-        }
-
+        val body = buildIssueBody(context, description)
 
         val jsonBody = JSONObject().apply {
             put("title", issueTitle)
@@ -85,11 +129,17 @@ object GithubIssueReporter {
 
         Log.d(TAG, "Sending request to: $API_URL")
 
-        val request = Request.Builder()
+        val requestBuilder = Request.Builder()
             .url(API_URL)
-            .addHeader("Authorization", "Bearer $GITHUBKEY")
+            .addHeader("User-Agent", "RYTM-Android-App/$appVersion")
             .addHeader("Accept", "application/vnd.github+json")
             .addHeader("X-GitHub-Api-Version", "2022-11-28")
+
+        if (GITHUBKEY.isNotBlank()) {
+            requestBuilder.addHeader("Authorization", "Bearer $GITHUBKEY")
+        }
+
+        val request = requestBuilder
             .post(jsonBody.toString().toRequestBody(JSON))
             .build()
 

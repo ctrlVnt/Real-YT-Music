@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">RYTM</string>
     <string name="hello_blank_fragment">Welcome to RYTM</string>
     <string name="caches">Delete history</string>
@@ -175,6 +175,12 @@
     <string name="github_issue_app_version">- App version: %1$s</string>
     <string name="github_issue_android_version">- Android version: %1$s (SDK %2$d)</string>
     <string name="github_issue_device">- Device: %1$s %2$s</string>
+    <string name="bug_report_failed_title" tools:ignore="MissingTranslation">Report Failed</string>
+    <string name="bug_report_failed_message" tools:ignore="MissingTranslation">Could not send report via API. Would you like to retry or open GitHub directly in your browser?</string>
+    <string name="bug_report_retry" tools:ignore="MissingTranslation">Retry</string>
+    <string name="bug_report_open_browser" tools:ignore="MissingTranslation">Open in Browser</string>
+    <string name="bug_report_cancel" tools:ignore="MissingTranslation">Cancel</string>
+    <string name="bug_report_open_github_web" tools:ignore="MissingTranslation">Open on GitHub</string>
 
     <string name="settings_version">version %1$s</string>
     <string name="share_app_text">Check out RYTM! Watch YouTube videos without ads ! Download from PlayStore now : %1$s</string>
