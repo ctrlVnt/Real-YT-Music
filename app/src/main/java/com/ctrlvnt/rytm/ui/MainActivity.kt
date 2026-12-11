@@ -305,7 +305,7 @@ class MainActivity : AppCompatActivity() {
             You’ve just installed a new version! Here’s what’s new:
             
             • feature: Pin / unpin videos in the history
-            • feature: when you re-watch some video it return to the top
+            • feature: when you re-watch some video it returns to the top
             • fix: bug on bug report screen
             
             Thanks for the donations!
