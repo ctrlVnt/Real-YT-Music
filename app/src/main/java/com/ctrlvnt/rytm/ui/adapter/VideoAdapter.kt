@@ -24,7 +24,8 @@ class VideoAdapter(
     private val videoList: List<VideoItem>,
     private val onItemLongClick: ((VideoItem) -> Unit)? = null,
     private val currentFragmentTag: String,
-    private val blackText: Boolean = false
+    private val blackText: Boolean = false,
+    private val pinnedVideoIds: Set<String> = emptySet()
 ) : RecyclerView.Adapter<VideoAdapter.VideoViewHolder>() {
 
     private var branoInRiproduzionePosition: Int? = null
@@ -57,8 +58,8 @@ class VideoAdapter(
         val isPlaylist: com.google.android.material.button.MaterialButton =
             itemView.findViewById(R.id.isPlaylist)
         val videoThumbnail: ImageView = itemView.findViewById(R.id.video_thumbnail)
-
         val btnAddToQueue: ImageButton = itemView.findViewById(R.id.btn_add_to_queue)
+        val pinIcon: ImageView = itemView.findViewById(R.id.pin_icon)
 
         init {
             itemView.setOnClickListener {
@@ -103,6 +104,13 @@ class VideoAdapter(
             .load(currentItem.snippet.thumbnails.medium?.url)
             .into(holder.videoThumbnail)
 
+        val isPinned = currentItem.id.videoId != null && pinnedVideoIds.contains(currentItem.id.videoId)
+        if (isPinned) {
+            holder.pinIcon.visibility = View.VISIBLE
+        } else {
+            holder.pinIcon.visibility = View.GONE
+        }
+
         if (currentFragmentTag == "search" && currentItem.id.videoId != null) {
             holder.btnAddToQueue.visibility = View.VISIBLE
             holder.btnAddToQueue.setOnClickListener {
@@ -117,18 +125,22 @@ class VideoAdapter(
                 if (currentItem.id.videoId == null) {
                     savePlaylistFromApi(holder.itemView.context, currentItem)
                 } else {
+                    val videoId = videoList[position].id.videoId.toString()
+                    val existingVideo = MainActivity.database.videoDao().getVideo(videoId)
+                    val wasPinned = existingVideo?.isPinned ?: false
+
                     val video = Video(
-                        videoList[position].id.videoId.toString(),
-                        videoList[position].snippet.title,
-                        videoList[position].snippet.channelTitle,
-                        videoList[position].snippet.thumbnails.medium?.url ?: ""
+                        id = videoId,
+                        title = videoList[position].snippet.title,
+                        channelTitle = videoList[position].snippet.channelTitle,
+                        thumbnailUrl = videoList[position].snippet.thumbnails.medium?.url ?: "",
+                        timestamp = System.currentTimeMillis(),
+                        isPinned = wasPinned
                     )
-                    if (!exist(video)) {
-                        //Add video to history
-                        MainActivity.database.insertVideo(video)
-                    }
+                    MainActivity.database.insertVideo(video)
+
                     val fragment = YouTubePlayerSupport.newInstance(
-                        videoList[position].id.videoId.toString(),
+                        videoId,
                         ""
                     )
                     (holder.itemView.context as AppCompatActivity).supportFragmentManager.beginTransaction()
@@ -150,11 +162,6 @@ class VideoAdapter(
             onItemLongClick?.invoke(currentItem)
             true
         }
-    }
-
-    private fun exist(video: Video): Boolean {
-        val count = MainActivity.database.alreadyExist(video)
-        return count > 0
     }
 
     override fun getItemCount() = videoList.size

@@ -19,7 +19,7 @@ import com.ctrlvnt.rytm.data.database.entities.Video
 
 @Database(
     entities = [Video::class, Playlist::class, PlaylistVideo::class, SaveMinutes::class, CacheEntity::class],
-    version = 10
+    version = 11
 )
 abstract class LocalDataBase : RoomDatabase() {
     abstract fun videoDao(): VideoDao
@@ -243,6 +243,12 @@ abstract class LocalDataBase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE `videos` ADD COLUMN `isPinned` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
 
         fun getDatabase(context: Context): LocalDataBase {
             return INSTANCE ?: synchronized(this) {
@@ -259,6 +265,7 @@ abstract class LocalDataBase : RoomDatabase() {
                     .addMigrations(MIGRATION_7_8)
                     .addMigrations(MIGRATION_8_9)
                     .addMigrations(MIGRATION_9_10)
+                    .addMigrations(MIGRATION_10_11)
                     .build()
                 INSTANCE = instance
                 instance

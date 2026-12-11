@@ -80,6 +80,18 @@
                 tools:ignore="SmallSp" />
         </LinearLayout>
 
+        <ImageView
+            android:id="@+id/pin_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginEnd="4dp"
+            android:src="@drawable/baseline_push_pin_24"
+            android:visibility="gone"
+            app:tint="@color/red"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            tools:ignore="ContentDescription" />
+
         <ImageButton
             android:id="@+id/btn_add_to_queue"
             android:layout_width="48dp"

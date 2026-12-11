@@ -131,11 +131,7 @@ class HomeActivity : Fragment() {
             noPlaylist.visibility = View.GONE
         }
 
-        val videoAdapter = VideoAdapter(videoItems, { videoItem ->
-            showDeleteConfirmationDialog(videoItem)
-        }, "home", blackText = true)
-
-        cronologia.adapter = videoAdapter
+        refreshAdapter()
 
         val recyclerView = rootView.findViewById<RecyclerView>(R.id.songs_list)
         recyclerView.adapter = VideoAdapter(videoItems, null, "home")
@@ -421,6 +417,40 @@ class HomeActivity : Fragment() {
     }*/
 
 
+    override fun onResume() {
+        super.onResume()
+        refreshAdapter()
+    }
+
+    private fun showVideoOptionsDialog(videoItem: VideoItem) {
+        val videoId = videoItem.id.videoId.toString()
+        val currentVideo = MainActivity.database.videoDao().getVideo(videoId)
+        val isPinned = currentVideo?.isPinned == true
+
+        val pinOptionText = if (isPinned) "Unpin" else "Pin to top / Favourites"
+        val options = arrayOf(pinOptionText, getString(R.string.delete))
+
+        MaterialAlertDialogBuilder(requireContext(), R.style.RoundedAlertDialog)
+            .setTitle(videoItem.snippet.title)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        MainActivity.database.videoDao().updatePinnedStatus(videoId, !isPinned)
+                        refreshAdapter()
+                        Toast.makeText(
+                            requireContext(),
+                            if (!isPinned) "Pinned to top" else "Unpinned",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    1 -> {
+                        showDeleteConfirmationDialog(videoItem)
+                    }
+                }
+            }
+            .show()
+    }
+
     private fun showDeleteConfirmationDialog(videoItem: VideoItem) {
         val alertDialogBuilder =
             MaterialAlertDialogBuilder(requireContext(), R.style.RoundedAlertDialog)
@@ -439,7 +469,9 @@ class HomeActivity : Fragment() {
     }
 
     private fun refreshAdapter() {
+        if (!isAdded) return
         val videos = MainActivity.database.videoDao().getAll()
+        val pinnedIds = MainActivity.database.videoDao().getPinnedVideoIds().toSet()
         val videoItems = videos.map {
             val videoId = VideoId(it.id)
             val thumbnails = Thumbnails(
@@ -449,15 +481,23 @@ class HomeActivity : Fragment() {
             )
             val snippet = Snippet(it.title, it.channelTitle, thumbnails)
             VideoItem("youtube#video", videoId, snippet)
-        } ?: emptyList()
-        cronologia.adapter = VideoAdapter(videoItems, { videoItem ->
-            showDeleteConfirmationDialog(videoItem)
-        }, "home", blackText = true)
+        }
+        cronologia.adapter = VideoAdapter(
+            videoList = videoItems,
+            onItemLongClick = { videoItem -> showVideoOptionsDialog(videoItem) },
+            currentFragmentTag = "home",
+            blackText = true,
+            pinnedVideoIds = pinnedIds
+        )
 
         if (videos.isEmpty()) {
             historyImg.visibility = View.VISIBLE
             historyText.visibility = View.VISIBLE
             trashButton.visibility = View.GONE
+        } else {
+            historyImg.visibility = View.GONE
+            historyText.visibility = View.GONE
+            trashButton.visibility = View.VISIBLE
         }
     }
 
