@@ -304,10 +304,11 @@ class MainActivity : AppCompatActivity() {
                 """
             You’ve just installed a new version! Here’s what’s new:
             
-            • fix: Autoplay doesn't turn off
-            • fix: Playlist videos not looping correctly
-            • fix: Improved battery usage
-            • fix: Improved control notification
+            • feature: Pin / unpin videos in the history
+            • feature: when you re-watch some video it return to the top
+            • fix: bug on bug report screen
+            
+            Thanks for the donations!
            
             """.trimIndent()
             )
